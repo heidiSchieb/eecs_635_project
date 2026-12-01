@@ -83,6 +83,15 @@ provided as command-line arguments are resolved from the current directory;
 script defaults and the trainer's dataset paths are anchored to the scripts'
 location, so the trainer can be launched from any working directory.
 
+The uploaded dataset currently contains 16 original pirate-phrase recordings in
+`training/recordings/` and 50 augmented versions per phrase in
+`training/custom_recordings/`. The augmented clips are variations of one original
+recording per phrase, not recordings from additional speakers. These 16 phrase
+labels do not match the ESP32 firmware's current `go`, `back`, `left`, `right`,
+and `stop` label mapping. Decide the command vocabulary and label-to-motion
+mapping, and collect any needed speaker-diverse recordings, before training a
+model for deployment.
+
 The optional TensorFlow trainer expects the Speech Commands v0.02 dataset at
 `training/speech_commands_v0.02/` and custom recordings at
 `training/custom_recordings/`. It writes experimental Keras/TFLite outputs to

@@ -229,8 +229,6 @@ def load_noise_chunks(noise_dir):
     chunks = []
     if noise_dir:
         for p in sorted(pathlib.Path(noise_dir).rglob("*.wav")):
-            
-            print(f"{p=}")
             x = load_audio(p)
             if len(x) >= SR:
                 chunks.append(x)
@@ -262,9 +260,7 @@ def main():
         out_dir.mkdir(parents=True, exist_ok=True)
         made = 0
         for p in files:
-            print(f"{p=}")
             x = load_audio(p)
-            
             if rms(x) < 1e-4:
                 print(f"  WARNING: {p.name} looks silent, skipping")
                 continue

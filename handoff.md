@@ -80,7 +80,8 @@ UNO notes: pins 0/1 are shared with USB and the Elegoo Bluetooth module, which i
 
 - Project settings: audio, **16 kHz**, **1 s window**, MFCC processing, ~4 slices per window (continuous mode)
 - Labels: `go, back, left, right, stop, noise, unknown`
-- Data: ~50 samples per keyword from **each of the 3 team members** (more voice diversity), plus noise and unknown samples. Record with the **laptop mic** via the browser ("Use your computer") so training matches runtime audio.
+- Recommended data: ~50 original samples per keyword from **each of the 3 team members** (more voice diversity), plus noise and unknown samples. Record with the **laptop mic** via the browser ("Use your computer") so training matches runtime audio.
+- Current uploads: 16 pirate-phrase classes, with one original recording and 50 augmented variants per phrase. These labels do not match the firmware's current `go/back/left/right/stop` mapping; the team must settle the intended command vocabulary and mapping before deployment training. Augmented variants do not replace speaker-diverse original recordings.
 - Target: ~90%+ on the test set in the browser before deploying
 - Export: Deployment -> Arduino library (zip) -> unzip into `project/lib/`
 - In `project/src/main.cpp`, change `#include <YOUR_PROJECT_NAME_inferencing.h>` to the real header name from the export.
@@ -91,7 +92,7 @@ UNO notes: pins 0/1 are shared with USB and the Elegoo Bluetooth module, which i
 - [x] First-draft code written for all three components
 - [x] Repository layout and the shared Python virtual environment are prepared; Python CLIs and an audio augmentation smoke test pass.
 - [ ] Embedded firmware has not yet been compiled, flashed, or run. The Edge Impulse export is not present, so the placeholder include must be replaced before the firmware build can succeed.
-- [ ] Edge Impulse project not yet created / no training data collected (this is the longest task and is parallelizable across all 3 members)
+- [ ] Edge Impulse project/model not yet created or trained. The uploaded recordings are under `training/recordings/` and their 50-per-phrase augmentations are under `training/custom_recordings/`; speaker diversity and label compatibility with the current firmware remain unresolved.
 - [ ] UNO pins and motor directions not verified against hardware
 - [ ] End-to-end test not done
 
