@@ -4,18 +4,24 @@ Keyword-spotting trainer for the pirate car.
 
 Combines:
   1. Google Speech Commands v0.02 (left, right, stop, go, forward, backward + "unknown" words + background noise)
-  2. Your own recordings in custom_recordings/<word>/*.wav (16 kHz, 16-bit, mono, ~1 second each)
+  2. Your own recordings in training/custom_recordings/<word>/*.wav
+     (16 kHz, 16-bit, mono, ~1 second each)
 
 Setup:
-  pip install tensorflow numpy scipy
+  pip install -r requirements-training.txt
   Download and extract: http://download.tensorflow.org/data/speech_commands_v0.02.tar.gz
-  into a folder named speech_commands_v0.02/ next to this script.
+  into training/speech_commands_v0.02/.
 
 Run:
   python train_keywords.py
 Outputs:
-  pirate_kws.keras, pirate_kws_int8.tflite, labels.txt
+  training/model_outputs/pirate_kws.keras,
+  training/model_outputs/pirate_kws_int8.tflite, labels.txt
+
+This is a standalone TensorFlow experiment and does not produce the Edge Impulse
+Arduino library used by the ESP32 firmware.
 """
+import argparse
 import math
 import pathlib
 import random
@@ -28,8 +34,10 @@ from tensorflow.keras import layers
 # ---------------------------------------------------------------- config
 SAMPLE_RATE = 16000
 CLIP = SAMPLE_RATE  # every sample is exactly 1 second
-SPEECH_COMMANDS_DIR = pathlib.Path("speech_commands_v0.02")
-CUSTOM_RECORDINGS_DIR = pathlib.Path("custom_recordings")
+TRAINING_DIR = pathlib.Path(__file__).resolve().parent
+SPEECH_COMMANDS_DIR = TRAINING_DIR / "speech_commands_v0.02"
+CUSTOM_RECORDINGS_DIR = TRAINING_DIR / "custom_recordings"
+DEFAULT_OUTPUT_DIR = TRAINING_DIR / "model_outputs"
 
 GOOGLE_KEEP = ["left", "right", "stop", "go", "forward", "backward"]
 
@@ -119,6 +127,11 @@ def load_noise_chunks():
             data = data[:, 0]
         for i in range(0, len(data) - CLIP, CLIP):
             chunks.append(data[i:i + CLIP].astype(np.int16))
+    if not chunks:
+        raise FileNotFoundError(
+            f"No background-noise clips found under "
+            f"{SPEECH_COMMANDS_DIR / '_background_noise_'}"
+        )
     return np.stack(chunks)
 
 
@@ -186,9 +199,10 @@ def build_model(n_classes):
     return tf.keras.Model(inp, out)
 
 
-def export_tflite(model, X_train):
+def export_tflite(model, X_train, output_path):
     def rep():
-        for i in np.random.choice(len(X_train), 200, replace=False):
+        sample_count = min(200, len(X_train))
+        for i in np.random.choice(len(X_train), sample_count, replace=False):
             f, _ = prep(X_train[i], 0, False)
             yield [f[tf.newaxis].numpy()]
 
@@ -198,12 +212,28 @@ def export_tflite(model, X_train):
     conv.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
     conv.inference_input_type = tf.int8
     conv.inference_output_type = tf.int8
-    pathlib.Path("pirate_kws_int8.tflite").write_bytes(conv.convert())
+    output_path.write_bytes(conv.convert())
 
 
 # ---------------------------------------------------------------- main
 def main():
     global NOISE
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=pathlib.Path, default=DEFAULT_OUTPUT_DIR,
+                        help="directory for model_outputs (default: training/model_outputs)")
+    args = parser.parse_args()
+
+    if not SPEECH_COMMANDS_DIR.is_dir():
+        raise FileNotFoundError(
+            f"Speech Commands dataset not found at {SPEECH_COMMANDS_DIR}. "
+            "Extract speech_commands_v0.02 into the training directory."
+        )
+    if not any(CUSTOM_RECORDINGS_DIR.glob("*/*.wav")):
+        raise FileNotFoundError(
+            f"No custom keyword recordings found under {CUSTOM_RECORDINGS_DIR}. "
+            "Run augment_audio.py first."
+        )
+
     random.seed(0)
     np.random.seed(0)
     tf.random.set_seed(0)
@@ -243,10 +273,11 @@ def main():
         if mask.any():
             print(f"  {name:12s} recall {np.mean(pred[mask] == i):.2f}  (n={mask.sum()})")
 
-    model.save("pirate_kws.keras")
-    pathlib.Path("labels.txt").write_text("\n".join(LABELS))
-    export_tflite(model, X_train)
-    print("Saved pirate_kws.keras, pirate_kws_int8.tflite, labels.txt")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    model.save(args.output_dir / "pirate_kws.keras")
+    (args.output_dir / "labels.txt").write_text("\n".join(LABELS))
+    export_tflite(model, X_train, args.output_dir / "pirate_kws_int8.tflite")
+    print(f"Saved model outputs in {args.output_dir}")
 
 
 if __name__ == "__main__":

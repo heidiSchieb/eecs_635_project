@@ -8,13 +8,13 @@ or
   recordings/Ahoy/take1.wav, take2.wav      (one folder per word)
 
 Output (what train_keywords.py reads):
-  custom_recordings/ahoy/ahoy.wav           the cleaned original (16 kHz, mono, 1 s)
-  custom_recordings/ahoy/ahoy__aug000.wav   augmented copies
-  custom_recordings/hard_to_starboard/...
+  training/custom_recordings/ahoy/ahoy.wav           the cleaned original
+  training/custom_recordings/ahoy/ahoy__aug000.wav   augmented copies
+  training/custom_recordings/hard_to_starboard/...
 
-Setup:   pip install numpy scipy        (ffmpeg only needed for mp3/m4a/etc.)
-Usage:   python augment_audio.py recordings -n 150
-         python augment_audio.py recordings -n 150 --noise-dir speech_commands_v0.02/_background_noise_
+Setup:   install the repository requirements (ffmpeg only for mp3/m4a/etc.)
+Usage:   python training/augment_audio.py training/recordings -n 150
+         python training/augment_audio.py training/recordings -n 150 --noise-dir training/speech_commands_v0.02/_background_noise_
 
 Each copy randomly combines: speed/pitch change, time shift, microphone-style EQ,
 room reverb, volume change, and background noise at a random loudness.
@@ -32,6 +32,7 @@ from scipy import signal
 from scipy.io import wavfile
 
 SR = 16000
+TRAINING_DIR = pathlib.Path(__file__).resolve().parent
 AUDIO_EXTS = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".aac", ".webm", ".mp4", ".aif", ".aiff"}
 
 
@@ -238,13 +239,17 @@ def load_noise_chunks(noise_dir):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("input_dir", type=pathlib.Path)
-    ap.add_argument("-o", "--output-dir", type=pathlib.Path, default=pathlib.Path("custom_recordings"))
+    ap.add_argument("-o", "--output-dir", type=pathlib.Path,
+                    default=TRAINING_DIR / "custom_recordings")
     ap.add_argument("-n", "--copies", type=int, default=100, help="augmented copies per source recording")
-    ap.add_argument("--noise-dir", help="folder of real background noise .wav files (e.g. Speech Commands _background_noise_)")
+    ap.add_argument("--noise-dir", type=pathlib.Path,
+                    help="folder of real background noise .wav files (e.g. Speech Commands _background_noise_)")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
     rng = np.random.default_rng(args.seed)
+    if args.copies < 0:
+        ap.error("--copies must be zero or greater")
     noise_chunks = load_noise_chunks(args.noise_dir)
     sources = find_sources(args.input_dir)
     if not sources:
@@ -266,8 +271,7 @@ def main():
                 save(out_dir / f"{stem}__aug{i:03d}.wav", augment(base, rng, noise_chunks))
             made += args.copies + 1
         print(f"{word}: {len(files)} recording(s) -> {made} clips in {out_dir}")
-    print("\nNext: make sure each word above appears in train_keywords.py's CUSTOM_WORDS "
-          "(it auto-detects folders in custom_recordings/ if you use the updated version).")
+    print("\nThe experimental TensorFlow trainer auto-detects these folders as classes.")
 
 
 if __name__ == "__main__":
