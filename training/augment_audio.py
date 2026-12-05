@@ -2,8 +2,9 @@
 Turn a few recordings of each keyword into many varied training clips.
 
 Input can be either layout:
-  recordings/Ahoy.wav                       (one file per word, file name = word)
+  recordings/Ahoy.wav                       (file name = word)
   recordings/Hard to Starboard.wav
+  recordings/port1.wav, port2.wav           (trailing numbers are ignored: both are "port")
 or
   recordings/Ahoy/take1.wav, take2.wav      (one folder per word)
 
@@ -75,18 +76,23 @@ def load_audio(path):
     return to_float(data)
 
 
-def trim_silence(x, rel=0.03, pad=0.05):
+def trim_silence(x, gap=0.25, pad=0.05):
+    """Keep only the highest-energy burst of sound (pauses under `gap` s stay joined)."""
     frame = int(0.01 * SR)
     n = len(x) // frame
     if n == 0:
         return x
-    env = np.abs(x[:n * frame]).reshape(n, frame).max(axis=1)
+    env = np.sqrt(np.mean(x[:n * frame].reshape(n, frame) ** 2, axis=1))
     peak = env.max()
     if peak < 1e-4:
         return x
-    idx = np.where(env > rel * peak)[0]
-    start = max(0, idx[0] * frame - int(pad * SR))
-    end = min(len(x), (idx[-1] + 1) * frame + int(pad * SR))
+    # threshold adapts to background noise, but never exceeds 30% of the peak
+    thresh = min(max(3 * np.percentile(env, 20), 0.08 * peak), 0.3 * peak)
+    idx = np.where(env > thresh)[0]
+    groups = np.split(idx, np.where(np.diff(idx) > int(gap / 0.01))[0] + 1)
+    best = max(groups, key=lambda g: np.sum(env[g] ** 2))
+    start = max(0, best[0] * frame - int(pad * SR))
+    end = min(len(x), (best[-1] + 1) * frame + int(pad * SR))
     return x[start:end]
 
 
@@ -100,16 +106,15 @@ def change_speed(x, factor):
 
 
 def prepare_base(x, name):
-    """Trim silence and make sure the word fits in 1 second."""
+    """Isolate the word and fit it in 1 second. Returns None if it can't without cutting."""
     x = trim_silence(x)
     if len(x) > SR:
         ratio = len(x) / SR
-        if ratio <= 1.5:
-            print(f"  note: {name} is {len(x) / SR:.2f}s long, speeding up x{ratio:.2f} to fit 1 s")
-            x = change_speed(x, ratio)
-        else:
-            print(f"  WARNING: {name} is {len(x) / SR:.2f}s long, cropping to 1 s (say the phrase faster)")
-        x = x[:SR] if len(x) > SR else x
+        if ratio > 1.5:
+            print(f"  WARNING: {name} has {ratio:.2f}s of continuous sound, skipping (re-record it)")
+            return None
+        print(f"  note: {name} is {ratio:.2f}s long, speeding up x{ratio:.2f} to fit 1 s")
+        x = change_speed(x, ratio)[:SR]
     return x
 
 
@@ -214,13 +219,18 @@ def save(path, x):
     wavfile.write(path, SR, np.clip(x * 32767, -32768, 32767).astype(np.int16))
 
 
+def word_from_stem(stem):
+    """Drop a trailing take number: port1, port_2, port-3, "port (4)" -> port."""
+    return re.sub(r"[\s_-]*(\(\d+\)|\d+)$", "", stem) or stem
+
+
 def find_sources(root):
     """Returns {word_slug: [(source_path, source_stem), ...]}"""
     found = {}
     for p in sorted(root.rglob("*")):
         if p.suffix.lower() not in AUDIO_EXTS:
             continue
-        word = p.stem if p.parent == root else p.parent.name
+        word = word_from_stem(p.stem) if p.parent == root else p.parent.name
         found.setdefault(slug(word), []).append(p)
     return found
 
@@ -265,6 +275,8 @@ def main():
                 print(f"  WARNING: {p.name} looks silent, skipping")
                 continue
             base = prepare_base(x, p.name)
+            if base is None:
+                continue
             stem = slug(p.stem)
             save(out_dir / f"{stem}.wav", place(base))
             for i in range(args.copies):
