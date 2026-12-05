@@ -2,9 +2,15 @@
 
 Laptop microphone -> UDP/WiFi -> ESP32-S3 keyword classifier -> UART -> UNO -> motors
 
-The Edge Impulse classifier has not been trained/exported yet. Once available, add
-its Arduino library under `project/lib/` and replace the placeholder include in
-`project/src/main.cpp`. Until then, the ESP32 firmware is not expected to build.
+The Edge Impulse Arduino library and trained model are included under
+`project/lib/Embedded_ML_Clone_inferencing/`. The model accepts 16 kHz mono audio
+in 1-second windows and classifies `ahoy`, `anchors`, `hoist`, `noise`, `port`,
+`shiver`, `starboard`, and `unknown`. Say `ahoy` to make a short forward lurch
+and arm voice commands for 10 seconds. While armed, `starboard` turns right,
+`port` turns left, `shiver` performs a short left-right shake, `hoist` moves
+forward, and `anchors` stops the car. `anchors` also stops the car outside the
+wake window. `noise` and `unknown` do nothing; the car stops and disarms when
+the wake window expires.
 
 ## Repository layout
 
@@ -44,11 +50,11 @@ for audio augmentation, and PlatformIO for the ESP32 project.
    `L`, `R`, `B`, and `S` over USB serial at 9600 baud with the wheels lifted.
    The shield pin assignments and motor directions are hardware assumptions and
    still need checking on the actual car.
-2. **Train/export the Edge Impulse model:** configure 16 kHz audio, 1-second
-   windows, and labels exactly `go, back, left, right, stop, noise, unknown`.
-   Record examples from each team member, train, then export the Arduino library.
-   Extract it into `project/lib/` and update the inferencing header in
-   `project/src/main.cpp`.
+2. **Model:** the exported Edge Impulse Arduino library is already included in
+   `project/lib/Embedded_ML_Clone_inferencing/`. To replace it with a newer model,
+   export the Arduino library from Edge Impulse and replace that folder. The
+   firmware maps the voice labels to the existing UNO commands `F`, `L`, `R`,
+   and `S`; `ahoy` and `shiver` use timed command sequences.
 3. **ESP32:** from the repository root, build/upload and open the monitor:
 
    ```powershell
@@ -67,7 +73,8 @@ for audio augmentation, and PlatformIO for the ESP32 project.
    Use `--list` to inspect devices or `--device N --gain 2.0` to choose and tune
    the microphone. The stream targets `192.168.4.1:4210`.
 5. **UART and end-to-end:** connect XIAO D6 (TX) to UNO A3 and share GND. Test
-   with the wheels lifted before driving on the floor.
+   the wake word and each mapped action with the wheels lifted before driving
+   on the floor.
 
 ## Recording helpers
 
@@ -86,11 +93,11 @@ location, so the trainer can be launched from any working directory.
 The uploaded dataset currently contains 16 original pirate-phrase recordings in
 `training/recordings/` and 50 augmented versions per phrase in
 `training/custom_recordings/`. The augmented clips are variations of one original
-recording per phrase, not recordings from additional speakers. These 16 phrase
-labels do not match the ESP32 firmware's current `go`, `back`, `left`, `right`,
-and `stop` label mapping. Decide the command vocabulary and label-to-motion
-mapping, and collect any needed speaker-diverse recordings, before training a
-model for deployment.
+recording per phrase, not recordings from additional speakers. The included model
+uses the eight classes `ahoy`, `anchors`, `hoist`, `noise`, `port`, `shiver`,
+`starboard`, and `unknown`. The ESP32 firmware maps the labels to the UNO
+commands as described above. Collect speaker-diverse recordings if the model
+needs to be retrained for deployment.
 
 The optional TensorFlow trainer expects the Speech Commands v0.02 dataset at
 `training/speech_commands_v0.02/` and custom recordings at
@@ -102,6 +109,7 @@ The optional TensorFlow trainer expects the Speech Commands v0.02 dataset at
 - XIAO D6 (TX) -> UNO A3 (RX); XIAO GND -> UNO GND.
 - Initially power the XIAO separately from a USB power bank.
 - Tune mic gain with the streamer's level meter.
-- Tune command thresholds/cooldown in `project/src/main.cpp`.
+- Test the voice actions with the wheels lifted; `ahoy` arms commands for 10
+  seconds and `anchors` stops the car.
 - Tune speed and fixed move durations in `project/uno_motor/uno_motor.ino`.
 - Confirm actual shield pins and motor directions on hardware before floor testing.

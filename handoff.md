@@ -35,13 +35,17 @@ Rejected/alternatives considered: Laptop-only recognition over the car's Bluetoo
 Laptop mic -> Python (sounddevice) -> UDP/WiFi, 16 kHz int16 mono, 512-sample packets
                                           |
                                           v   192.168.4.1:4210
-                     XIAO ESP32-S3: ring buffer -> Edge Impulse continuous classifier
-                                          |  UART 9600 baud: 'F','B','L','R','S'
+                     XIAO ESP32-S3: ring buffer -> Edge Impulse classifier -> label actions
+                                          |  UART commands
                                           v
                      Elegoo UNO + shield (TB6612) -> motors
 ```
 
-Latency expectation: ~0.5 to 1 s from speech to motion (sliding-window keyword model). This is normal.
+The model classifies rolling 1-second audio windows. `ahoy` makes a short forward
+lurch and arms commands for 10 seconds. While armed, `starboard` turns right,
+`port` turns left, `shiver` performs a short left-right shake, `hoist` moves
+forward, and `anchors` stops the car. `noise` and `unknown` do nothing; the
+wake-window timeout stops and disarms the car.
 
 ## 4. Repository contents
 
@@ -50,18 +54,18 @@ Latency expectation: ~0.5 to 1 s from speech to motion (sliding-window keyword m
 | `README.md` | Setup order, wiring, tuning tips |
 | `project/streamer.py` | Captures laptop mic, applies `--gain`, shows level meter, sends UDP to ESP32. Flags: `--list`, `--device`, `--gain`, `--ip`, `--port`. Requires `sounddevice`, `numpy`. |
 | `project/platformio.ini` | Board `seeed_xiao_esp32s3`, Arduino framework, `ARDUINO_USB_CDC_ON_BOOT=1`, 115200 monitor |
-| `project/src/main.cpp` | SoftAP + UDP receiver -> ring buffer (16384 samples) -> `run_classifier_continuous()` -> label-to-char map -> `Serial1` |
-| `project/lib/` | Add the Edge Impulse Arduino library export here when available. |
+| `project/src/main.cpp` | SoftAP + UDP receiver -> ring buffer (16384 samples) -> `run_classifier_continuous()` -> label actions and UART commands |
+| `project/lib/Embedded_ML_Clone_inferencing/` | Edge Impulse Arduino library and trained model, export version 1.0.83 |
 | `project/uno_motor/uno_motor.ino` | Reads F/B/L/R/S from SoftwareSerial or USB serial; drives TB6612; auto-stop failsafe |
 | `training/` | Audio augmentation and an optional TensorFlow/TFLite experiment (not compatible with the Edge Impulse firmware). |
 | `requirements.txt` | Shared Python dependencies and PlatformIO; create a `.venv` before installing. |
 
 ### Command protocol
-`F` forward (1000 ms), `B` back (1000 ms), `L` left spin (400 ms), `R` right spin (400 ms), `S` stop immediately. Unknown chars are ignored. Durations and speeds are constants at the top of the UNO sketch (`SPEED=120`, `TURN_SPEED=110`, `DRIVE_MS`, `TURN_MS`).
+`F` drives forward, `L` turns left, `R` turns right, and `S` stops immediately; the UNO keeps the requested motion until another command. The ESP32 uses timed `F` and alternating `L`/`R` commands for the ahoy lurch and shiver shake. The UNO also accepts `B` for backward motion. Unknown chars are ignored.
 
 ### ESP32 behavior details
-- Labels must be **exactly**: `go, back, left, right, stop, noise, unknown`. Mapping: go->F, back->B, left->L, right->R, stop->S; noise/unknown ignored.
-- Confidence thresholds: `CONF_MOVE = 0.80`, `CONF_STOP = 0.60` (lower for safety). Cooldown `COOLDOWN_MS = 500` to prevent one word triggering repeats.
+- The current model labels are `ahoy, anchors, hoist, noise, port, shiver, starboard, unknown`.
+- The firmware prints the top prediction and confidence, requires 0.80 confidence for movement and 0.60 for `anchors`, and triggers each detected label once until confidence drops or a neutral label appears.
 - Ring buffer drops oldest samples on overflow to keep latency bounded.
 - WiFi: SSID `robocar`, password `robocar123`, UDP port `4210`, `WiFi.setSleep(false)`.
 
@@ -78,21 +82,21 @@ UNO notes: pins 0/1 are shared with USB and the Elegoo Bluetooth module, which i
 
 ## 6. Edge Impulse model spec
 
-- Project settings: audio, **16 kHz**, **1 s window**, MFCC processing, ~4 slices per window (continuous mode)
-- Labels: `go, back, left, right, stop, noise, unknown`
+- Model settings: audio, **16 kHz**, **1 s window**, MFCC processing, 4 slices per window (continuous mode)
+- Labels: `ahoy, anchors, hoist, noise, port, shiver, starboard, unknown`
 - Recommended data: ~50 original samples per keyword from **each of the 3 team members** (more voice diversity), plus noise and unknown samples. Record with the **laptop mic** via the browser ("Use your computer") so training matches runtime audio.
-- Current uploads: 16 pirate-phrase classes, with one original recording and 50 augmented variants per phrase. These labels do not match the firmware's current `go/back/left/right/stop` mapping; the team must settle the intended command vocabulary and mapping before deployment training. Augmented variants do not replace speaker-diverse original recordings.
+- Current uploads: 16 pirate-phrase recordings, with one original recording and 50 augmented variants per phrase. Augmented variants do not replace speaker-diverse original recordings. The included model is trained and integrated, but the team must decide how its labels map to UNO commands before enabling movement.
 - Target: ~90%+ on the test set in the browser before deploying
-- Export: Deployment -> Arduino library (zip) -> unzip into `project/lib/`
-- In `project/src/main.cpp`, change `#include <YOUR_PROJECT_NAME_inferencing.h>` to the real header name from the export.
+- Exported library: `project/lib/Embedded_ML_Clone_inferencing/`, included via `<Embedded_ML_Clone_inferencing.h>`.
 
 ## 7. Status
 
 - [x] Architecture and component choices finalized
 - [x] First-draft code written for all three components
 - [x] Repository layout and the shared Python virtual environment are prepared; Python CLIs and an audio augmentation smoke test pass.
-- [ ] Embedded firmware has not yet been compiled, flashed, or run. The Edge Impulse export is not present, so the placeholder include must be replaced before the firmware build can succeed.
-- [ ] Edge Impulse project/model not yet created or trained. The uploaded recordings are under `training/recordings/` and their 50-per-phrase augmentations are under `training/custom_recordings/`; speaker diversity and label compatibility with the current firmware remain unresolved.
+- [x] ESP32 and UNO firmware compile successfully with PlatformIO.
+- [ ] Embedded firmware has not yet been flashed or run.
+- [x] Edge Impulse Arduino model export is included and integrated. The uploaded recordings are under `training/recordings/` and their 50-per-phrase augmentations are under `training/custom_recordings/`; speaker diversity remains unresolved.
 - [ ] UNO pins and motor directions not verified against hardware
 - [ ] End-to-end test not done
 
@@ -101,28 +105,27 @@ UNO notes: pins 0/1 are shared with USB and the Elegoo Bluetooth module, which i
 These came from memory, not from running code or reading the user's actual files:
 
 1. **TB6612 pins on the Elegoo V4 shield:** `PWMA=5, PWMB=6, AIN1=7, BIN1=8, STBY=3` (A = right motor, B = left). Verify against the pin definitions in Elegoo's official example code that ships with the kit. If a motor runs backwards, flip `FWD_A` / `FWD_B`.
-2. **`A3` free for SoftwareSerial RX** on the user's shield. Any unused pin works; change `RX_PIN` if needed. Pin 9 is likely the IR receiver and 10 the servo on the V4, so those were avoided.
-3. **XIAO ESP32-S3 pin macros `D6`/`D7`** map to TX/RX GPIO43/44 in the Arduino-ESP32 board variant. Confirm it compiles; otherwise use GPIO numbers directly.
-4. **Edge Impulse API names** (`run_classifier_init`, `run_classifier_continuous`, `EI_CLASSIFIER_SLICE_SIZE`, `EI_CLASSIFIER_SLICES_PER_MODEL_WINDOW`, `ei::numpy::int16_to_float`, `signal_t`, `ei_impulse_result_t`) follow the standard `microphone_continuous` Arduino example. They may differ slightly by SDK version; check the generated library's example if the build fails.
+2. **`A3` free for SoftwareSerial RX** on the user's shield. The UNO firmware now uses `A3` for this purpose.
+3. **XIAO ESP32-S3 pin macros `D6`/`D7`** map to TX/RX GPIO43/44 in the Arduino-ESP32 board variant. This is confirmed by the successful PlatformIO build.
+4. The current Arduino export provides the Edge Impulse classifier API used by `project/src/main.cpp`; the ESP32-S3 PlatformIO build passes.
 5. **Elegoo's onboard Bluetooth module type** (BLE vs classic) was never confirmed. It is not used in the current design.
 6. The standard XIAO ESP32-S3 should have PSRAM, but whether the user's unit is the "Sense" variant was not confirmed. The current code doesn't need PSRAM, but a larger model might.
 
 ## 9. Recommended next steps
 
 1. **UNO bench test:** upload `uno_motor.ino`, open Serial Monitor at 9600, send `F/B/L/R/S` with the car's wheels off the ground. Fix pins/directions.
-2. **Collect data and train** in Edge Impulse (all three members record). Export the Arduino library into `project/lib/`.
-3. **Build and flash the ESP32** from the repository root using `.\.venv\Scripts\platformio.exe run -d project -t upload`, then `.\.venv\Scripts\platformio.exe device monitor -d project`. The build requires the Edge Impulse library and its real header to be added first. Confirm the AP comes up and the model initializes.
+2. **Build the ESP32** from the repository root using `.\.venv\Scripts\platformio.exe run -d project`. Confirm the AP comes up and the model initializes before flashing.
+3. **Flash and test voice actions** using `.\.venv\Scripts\platformio.exe run -d project -t upload`, then `.\.venv\Scripts\platformio.exe device monitor -d project`. Keep the wheels lifted while checking the wake window and mapped commands.
 4. **Run `project/streamer.py`** with the laptop on WiFi `robocar`. Check the level meter (speech should peak ~8000 to 20000; adjust `--gain`). Confirm the ESP32 monitor prints matched labels.
 5. **Wire the UART** and run end to end on the floor.
-6. **Tune:** thresholds/cooldown in `main.cpp`; speeds/durations in the UNO sketch.
+6. **Tune:** microphone gain from the streamer and speeds/durations in the UNO sketch.
 7. **Report/demo:** record a demo video and write up (owned by the "glue and docs" team member).
 
 ## 10. Known gotchas
 
 - **Laptop loses internet** while joined to the `robocar` AP. Plan accordingly (or switch to a phone hotspot and read the ESP32's IP from the serial log, updating `--ip`).
 - **Mic gain varies** widely across laptops. Use the level meter and `--gain`; a mismatch with training volume hurts accuracy.
-- **Double triggers:** raise `COOLDOWN_MS` or `CONF_MOVE`.
-- **Missed commands:** retrain with more samples/voices, lower the threshold slightly, or adjust gain. Short, distinct words work best.
+- **Unreliable predictions:** retrain with more samples/voices or adjust microphone gain. Short, distinct words work best.
 - **Brownouts / resets:** keep the ESP32 on its own power bank.
 - **Upload conflicts:** if the UNO ever uses pins 0/1 for the ESP32 link, uploads will fail while it's connected. The current SoftwareSerial design avoids this.
 - **Safety:** always bench-test with wheels lifted; the UNO failsafe stops each move after a fixed time.

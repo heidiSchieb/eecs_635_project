@@ -56,17 +56,17 @@ The UNO needs its own PlatformIO project, separate from the ESP32 project, becau
 
 | Command | Serial output | Wheels |
 |---|---|---|
-| `F` | `cmd F` | Both forward, about 1 s, then stop |
-| `B` | `cmd B` | Both backward, about 1 s, then stop |
-| `L` | `cmd L` | Spin left, about 0.4 s, then stop |
-| `R` | `cmd R` | Spin right, about 0.4 s, then stop |
-| `S` | `cmd S` | Stops immediately |
+| `F` | `Command received: F` | Both forward, about 1 s, then stop |
+| `B` | `Command received: B` | Both backward, about 1 s, then stop |
+| `L` | `Command received: L` | Spin left, up to 1 s, then stop |
+| `R` | `Command received: R` | Spin right, up to 1 s, then stop |
+| `S` | `Command received: S` | Stops immediately |
 
 Each move should stop on its own even if you send nothing else.
 
 ### If something is wrong
 
-- **No `cmd ...` printed:** check the selected port, the baud rate (9600), and that the sketch uploaded.
+- **No `Command received: ...` printed:** check the selected port, the baud rate (9600), and that the sketch uploaded.
 - **Command prints but a wheel doesn't move, or moves the wrong way:** stop and write down exactly what happened (which side, which command, which direction). The shield pins and directions in the sketch were written from memory, so compare them to the pin definitions in Elegoo's example code before changing anything. Don't change pins at random. If a motor just spins backwards, flip `FWD_A` or `FWD_B` from `HIGH` to `LOW`.
 
 Record your observations for each command before moving on.
@@ -86,7 +86,7 @@ Only start this after every Part 2 test passes.
 
 ### Test the link without the model
 
-The full ESP32 firmware can't be built until the Edge Impulse library exists. Until then, flash a temporary XIAO sketch that sends `F`, `B`, `L`, `R`, `S` on `Serial1` at 9600 baud (D7 as RX, D6 as TX) and confirm the car responds (wheels lifted). This isolates wiring problems from speech and WiFi problems.
+The full ESP32 firmware now includes the Edge Impulse library and builds successfully. You can use the temporary sender below to isolate wiring before model testing. It sends `F`, `B`, `L`, `R`, `S` on `Serial1` at 9600 baud (D7 as RX, D6 as TX); confirm the car responds with the wheels lifted.
 
 For example, use this temporary sketch in the Arduino IDE with the Seeed XIAO ESP32S3 board selected:
 
@@ -109,14 +109,12 @@ void loop() {
 
 Power-cycle or reset the XIAO to repeat this sequence. Keep the wheels lifted throughout.
 
-## Part 4: After the model is ready
+## Part 4: Model and end-to-end testing
 
-1. Decide and collect the deployment vocabulary, then train in Edge Impulse. The current firmware maps only `go`, `back`, `left`, `right`, and `stop` to motor commands; other labels are ignored. The repository currently contains 16 pirate-phrase classes with one original recording and 50 augmented variants per phrase. Those labels do not match the firmware mapping, and the augmented variants are not new speaker recordings. Do not deploy a model until the team has agreed on the command labels and label-to-motion mapping. See the dataset note in `README.md`.
-2. Export the Arduino library and unzip it into `project/lib/`.
-3. In `project/src/main.cpp`, replace the placeholder `#include <YOUR_PROJECT_NAME_inferencing.h>` with the real header name.
-4. From the repository root, build and flash the ESP32 with `.\.venv\Scripts\platformio.exe run -d project` and `.\.venv\Scripts\platformio.exe run -d project -t upload`. Confirm in its serial monitor (`.\.venv\Scripts\platformio.exe device monitor -d project -b 115200`) that the `robocar` access point is up and the model initializes.
-5. Join the laptop to the `robocar` WiFi (password `robocar123`) and run `.\.venv\Scripts\python.exe project\streamer.py`. Watch the level meter (speech should peak around 8000 to 20000) and adjust `--gain` if needed.
-6. Say a command and confirm the ESP32 log prints the matching label and command, then test the full chain on the floor.
+1. The Edge Impulse Arduino library is included under `project/lib/Embedded_ML_Clone_inferencing/`. It expects 16 kHz mono audio and classifies `ahoy`, `anchors`, `hoist`, `noise`, `port`, `shiver`, `starboard`, and `unknown`. `Ahoy` makes a short forward lurch and arms commands for 10 seconds; `starboard` turns right, `port` turns left, `shiver` shakes, `hoist` moves forward, and `anchors` stops. `noise` and `unknown` do nothing.
+2. From the repository root, build and flash the ESP32 with `.\.venv\Scripts\platformio.exe run -d project` and `.\.venv\Scripts\platformio.exe run -d project -t upload`. Confirm in its serial monitor (`.\.venv\Scripts\platformio.exe device monitor -d project -b 115200`) that the `robocar` access point is up and the model initializes.
+3. Join the laptop to the `robocar` WiFi (password `robocar123`) and run `.\.venv\Scripts\python.exe project\streamer.py`. Watch the level meter (speech should peak around 8000 to 20000) and adjust `--gain` if needed.
+4. With the wheels lifted, say `ahoy` and verify the lurch, then test each command while armed. Verify `anchors` stops the car, `noise` and `unknown` do nothing, and the car stops and disarms after 10 seconds.
 
 ## Quick checklist
 
@@ -127,6 +125,6 @@ Power-cycle or reset the XIAO to repeat this sequence. Keep the wheels lifted th
 - [ ] ESP32 wired (D6 to A3, GND to GND) with power off
 - [ ] Temporary sender sketch drives the car over the UART link
 - [ ] Edge Impulse library added and model flashed
-- [ ] Training labels agree with the firmware command mapping
+- [ ] Voice actions match the firmware mapping (wheels lifted)
 - [ ] Laptop audio streaming; labels appear on the ESP32 monitor
 - [ ] End-to-end test on the floor
