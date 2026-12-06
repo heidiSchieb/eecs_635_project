@@ -15,7 +15,7 @@ import numpy as np
 import sounddevice as sd
 
 SAMPLE_RATE = 16000   # must match the Edge Impulse project
-BLOCK = 512           # samples per packet (1024 bytes)
+BLOCK = 256           # samples per packet (512 bytes, 16 ms)
 
 p = argparse.ArgumentParser()
 p.add_argument("--ip", default="192.168.4.1")

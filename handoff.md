@@ -32,7 +32,7 @@ Rejected/alternatives considered: Laptop-only recognition over the car's Bluetoo
 ## 3. Architecture
 
 ```
-Laptop mic -> Python (sounddevice) -> UDP/WiFi, 16 kHz int16 mono, 512-sample packets
+Laptop mic -> Python (sounddevice) -> UDP/WiFi, 16 kHz int16 mono, 256-sample packets
                                           |
                                           v   192.168.4.1:4210
                      XIAO ESP32-S3: ring buffer -> Edge Impulse classifier -> label actions
@@ -56,12 +56,12 @@ wake-window timeout stops and disarms the car.
 | `project/platformio.ini` | Board `seeed_xiao_esp32s3`, Arduino framework, `ARDUINO_USB_CDC_ON_BOOT=1`, 115200 monitor |
 | `project/src/main.cpp` | SoftAP + UDP receiver -> ring buffer (16384 samples) -> `run_classifier_continuous()` -> label actions and UART commands |
 | `project/lib/Embedded_ML_Clone_inferencing/` | Edge Impulse Arduino library and trained model, export version 1.0.83 |
-| `project/uno_motor/uno_motor.ino` | Reads F/B/L/R/S from SoftwareSerial or USB serial; drives TB6612; auto-stop failsafe |
+| `project/uno_motor/uno_motor.ino` | Reads motor commands from SoftwareSerial or USB serial; drives TB6612; non-blocking shake and auto-stop failsafe |
 | `training/` | Audio augmentation and an optional TensorFlow/TFLite experiment (not compatible with the Edge Impulse firmware). |
 | `requirements.txt` | Shared Python dependencies and PlatformIO; create a `.venv` before installing. |
 
 ### Command protocol
-`F` drives forward, `L` turns left, `R` turns right, and `S` stops immediately; the UNO keeps the requested motion until another command. The ESP32 uses timed `F` and alternating `L`/`R` commands for the ahoy lurch and shiver shake. The UNO also accepts `B` for backward motion. Unknown chars are ignored.
+`F` drives forward, `B` backward, `L` left, and `R` right; each direct move has a 1-second failsafe. `S` stops immediately, and legacy command `A` is also treated as stop. `T` runs the shiver sequence non-blockingly so the UNO continues reading commands and can stop immediately.
 
 ### ESP32 behavior details
 - The current model labels are `ahoy, anchors, hoist, noise, port, shiver, starboard, unknown`.
@@ -95,10 +95,11 @@ UNO notes: pins 0/1 are shared with USB and the Elegoo Bluetooth module, which i
 - [x] First-draft code written for all three components
 - [x] Repository layout and the shared Python virtual environment are prepared; Python CLIs and an audio augmentation smoke test pass.
 - [x] ESP32 and UNO firmware compile successfully with PlatformIO.
-- [ ] Embedded firmware has not yet been flashed or run.
+- [x] ESP32 flashed; AP and Edge Impulse model initialization confirmed over serial.
+- [x] Classifier actions and UNO command reception confirmed over serial.
 - [x] Edge Impulse Arduino model export is included and integrated. The uploaded recordings are under `training/recordings/` and their 50-per-phrase augmentations are under `training/custom_recordings/`; speaker diversity remains unresolved.
 - [ ] UNO pins and motor directions not verified against hardware
-- [ ] End-to-end test not done
+- [ ] Physical motor response and full movement sequence not yet confirmed.
 
 ## 8. Unverified assumptions (check these first)
 
@@ -113,7 +114,7 @@ These came from memory, not from running code or reading the user's actual files
 
 ## 9. Recommended next steps
 
-1. **UNO bench test:** upload `uno_motor.ino`, open Serial Monitor at 9600, send `F/B/L/R/S` with the car's wheels off the ground. Fix pins/directions.
+1. **UNO bench test:** upload `uno_motor.ino`, open Serial Monitor at 9600, send `F/B/L/R/S/T` with the car's wheels off the ground. Fix pins/directions.
 2. **Build the ESP32** from the repository root using `.\.venv\Scripts\platformio.exe run -d project`. Confirm the AP comes up and the model initializes before flashing.
 3. **Flash and test voice actions** using `.\.venv\Scripts\platformio.exe run -d project -t upload`, then `.\.venv\Scripts\platformio.exe device monitor -d project`. Keep the wheels lifted while checking the wake window and mapped commands.
 4. **Run `project/streamer.py`** with the laptop on WiFi `robocar`. Check the level meter (speech should peak ~8000 to 20000; adjust `--gain`). Confirm the ESP32 monitor prints matched labels.

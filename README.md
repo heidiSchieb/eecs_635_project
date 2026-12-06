@@ -52,9 +52,9 @@ for audio augmentation, and PlatformIO for the ESP32 project.
    still need checking on the actual car.
 2. **Model:** the exported Edge Impulse Arduino library is already included in
    `project/lib/Embedded_ML_Clone_inferencing/`. To replace it with a newer model,
-   export the Arduino library from Edge Impulse and replace that folder. The
-   firmware maps the voice labels to the existing UNO commands `F`, `L`, `R`,
-   and `S`; `ahoy` and `shiver` use timed command sequences.
+   export the Arduino library from Edge Impulse and replace that folder.
+   The ESP32 sends `F`, `L`, `R`, `S`, and `T` commands to the UNO. `T` starts
+   the non-blocking shake sequence, and `S` stops immediately.
 3. **ESP32:** from the repository root, build/upload and open the monitor:
 
    ```powershell

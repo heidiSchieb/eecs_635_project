@@ -25,6 +25,12 @@ const uint32_t MOTOR_TIMEOUT_MS = 1000;
 const uint8_t FWD_A = HIGH;
 const uint8_t FWD_B = HIGH;
 static uint32_t motorDeadlineMs = 0;
+static const bool SHIVER_A_FWD[] = {false, true, false, true, false, true};
+static const bool SHIVER_B_FWD[] = {true, false, true, false, true, false};
+static const uint16_t SHIVER_STEP_MS[] = {250, 500, 500, 500, 500, 250};
+static uint8_t shiverStep = 0;
+static uint32_t actionDeadlineMs = 0;
+static bool shiverActive = false;
 
 void drive(bool aFwd, uint8_t aSpd, bool bFwd, uint8_t bSpd) {
     digitalWrite(STBY, HIGH);
@@ -42,53 +48,74 @@ void stopMotors() {
 
     digitalWrite(STBY, LOW);
     motorDeadlineMs = 0;
+    actionDeadlineMs = 0;
+    shiverActive = false;
+}
+
+void startShiver() {
+    shiverActive = true;
+    shiverStep = 0;
+    motorDeadlineMs = 0;
+    drive(SHIVER_A_FWD[shiverStep], TURN_SPEED,
+          SHIVER_B_FWD[shiverStep], TURN_SPEED);
+    actionDeadlineMs = millis() + SHIVER_STEP_MS[shiverStep];
+}
+
+void updateMotion() {
+    if (shiverActive) {
+        if (static_cast<int32_t>(millis() - actionDeadlineMs) < 0) {
+            return;
+        }
+
+        shiverStep++;
+        if (shiverStep >= sizeof(SHIVER_STEP_MS) / sizeof(SHIVER_STEP_MS[0])) {
+            stopMotors();
+            return;
+        }
+
+        drive(SHIVER_A_FWD[shiverStep], TURN_SPEED,
+              SHIVER_B_FWD[shiverStep], TURN_SPEED);
+        actionDeadlineMs = millis() + SHIVER_STEP_MS[shiverStep];
+        return;
+    }
+
+    if (motorDeadlineMs != 0 &&
+        static_cast<int32_t>(millis() - motorDeadlineMs) >= 0) {
+        stopMotors();
+    }
 }
 
 void handle(char c) {
     switch (c) {
 
         case 'F':
+            shiverActive = false;
             drive(true, SPEED, true, SPEED);
             motorDeadlineMs = millis() + MOTOR_TIMEOUT_MS;
             break;
 
         case 'B':
+            shiverActive = false;
             drive(false, SPEED, false, SPEED);
             motorDeadlineMs = millis() + MOTOR_TIMEOUT_MS;
             break;
 
         case 'L':
+            shiverActive = false;
             drive(true, TURN_SPEED, false, TURN_SPEED);
             motorDeadlineMs = millis() + MOTOR_TIMEOUT_MS;
             break;
 
         case 'R':
+            shiverActive = false;
             drive(false, TURN_SPEED, true, TURN_SPEED);
             motorDeadlineMs = millis() + MOTOR_TIMEOUT_MS;
             break;
         case 'A':
-            drive(false, 50, true, 50);
-            delay(250);
-            drive(true, 50, false, 50);
-            delay(500);
-            drive(false, 50, true, 50);
-            delay(250);
             stopMotors();
             break;
         case 'T':
-            drive(false, TURN_SPEED, true, TURN_SPEED);
-            delay(250);
-            drive(true, TURN_SPEED, false, TURN_SPEED);
-            delay(500);
-            drive(false, TURN_SPEED, true, TURN_SPEED);
-            delay(500);
-            drive(true, TURN_SPEED, false, TURN_SPEED);
-            delay(500);
-            drive(false, TURN_SPEED, true, TURN_SPEED);
-            delay(500);
-            drive(true, TURN_SPEED, false, TURN_SPEED);
-            delay(250);
-            stopMotors();
+            startShiver();
             break;
         case 'S':
             stopMotors();
@@ -130,8 +157,5 @@ void loop() {
         handle(c);
     }
 
-    if (motorDeadlineMs != 0 &&
-        static_cast<int32_t>(millis() - motorDeadlineMs) >= 0) {
-        stopMotors();
-    }
+    updateMotion();
 }

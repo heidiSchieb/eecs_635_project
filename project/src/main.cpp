@@ -15,7 +15,6 @@ static const float CONF_MOVE = 0.80f;
 static const float CONF_STOP = 0.60f;
 static const uint32_t WAKE_WINDOW_MS = 10000;
 static const uint32_t LURCH_MS = 180;
-static const uint32_t SHAKE_STEP_MS = 120;
 
 // ---- Audio ring buffer ----
 #define RING_SIZE 16384
@@ -38,12 +37,10 @@ static WiFiUDP udp;
 
 enum class TimedAction {
   None,
-  AhoyLurch,
-  ShiverShake
+  AhoyLurch
 };
 
 static TimedAction timedAction = TimedAction::None;
-static uint8_t shakeStep = 0;
 static uint32_t actionDeadlineMs = 0;
 static bool wakeArmed = false;
 static uint32_t wakeDeadlineMs = 0;
@@ -54,7 +51,7 @@ static bool deadlineReached(uint32_t deadline) {
 }
 
 static void sendCommand(char command) {
-  Serial1.write(command);
+  Serial1.println(command);
 }
 
 static void startLurch() {
@@ -67,28 +64,15 @@ static void updateMotion() {
   if (timedAction == TimedAction::None || !deadlineReached(actionDeadlineMs))
     return;
 
-  if (timedAction == TimedAction::AhoyLurch) {
-    sendCommand('S');
-    timedAction = TimedAction::None;
-    return;
-  }
-
-  static const char shakeCommands[] = {'L', 'R', 'L', 'R'};
-  shakeStep++;
-  if (shakeStep < sizeof(shakeCommands)) {
-    sendCommand('T');
-    actionDeadlineMs = millis() + SHAKE_STEP_MS;
-  } else {
-    sendCommand('S');
-    timedAction = TimedAction::None;
-  }
+  sendCommand('S');
+  timedAction = TimedAction::None;
 }
 
 static void updateWakeWindow() {
   if (wakeArmed && deadlineReached(wakeDeadlineMs)) {
     wakeArmed = false;
     timedAction = TimedAction::None;
-    sendCommand('A');
+    sendCommand('S');
     Serial.println("Wake window expired; stopped and disarmed");
   }
 }
@@ -118,7 +102,7 @@ static void handlePrediction(const char *label, float confidence) {
     Serial.println("Ahoy: forward lurch; commands armed for 10 seconds");
   } else if (isStop) {
     timedAction = TimedAction::None;
-    sendCommand('A');
+    sendCommand('S');
     Serial.println("Anchors: stopped");
   } else if (!wakeArmed) {
     Serial.printf("%s ignored; say ahoy to arm commands\n", label);
@@ -146,11 +130,17 @@ void setup() {
   // XIAO: D6 = TX, D7 = RX. Only TX is wired (one-way link to the UNO).
   Serial1.begin(9600, SERIAL_8N1, D7, D6);
 
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(AP_SSID, AP_PASS);
+  if (!WiFi.mode(WIFI_AP)) {
+    Serial.println("ERROR: failed to set Wi-Fi AP mode");
+    while (true) delay(1000);
+  }
+  if (!WiFi.softAP(AP_SSID, AP_PASS)) {
+    Serial.println("ERROR: failed to start Wi-Fi AP");
+    while (true) delay(1000);
+  }
   WiFi.setSleep(false);
   udp.begin(UDP_PORT);
-  Serial.printf("AP up: %s  IP %s  UDP %u\n", AP_SSID,
+  Serial.printf("AP up: %s  IP %s  UDP %u  channel 1\n", AP_SSID,
                 WiFi.softAPIP().toString().c_str(), UDP_PORT);
 
   run_classifier_init();

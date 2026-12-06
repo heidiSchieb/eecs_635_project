@@ -61,6 +61,7 @@ The UNO needs its own PlatformIO project, separate from the ESP32 project, becau
 | `L` | `Command received: L` | Spin left, up to 1 s, then stop |
 | `R` | `Command received: R` | Spin right, up to 1 s, then stop |
 | `S` | `Command received: S` | Stops immediately |
+| `T` | `Command received: T` | Runs the non-blocking shake sequence; `S` can interrupt it |
 
 Each move should stop on its own even if you send nothing else.
 
