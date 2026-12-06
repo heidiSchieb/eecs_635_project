@@ -65,7 +65,7 @@ wake-window timeout stops and disarms the car.
 
 ### ESP32 behavior details
 - The current model labels are `ahoy, anchors, hoist, noise, port, shiver, starboard, unknown`.
-- The firmware prints the top prediction and confidence, requires 0.80 confidence for movement and 0.60 for `anchors`, and triggers each detected label once until confidence drops or a neutral label appears.
+- The firmware prints the top prediction and confidence, requires 0.70 confidence for movement and 0.60 for `anchors`, and triggers each detected label once until confidence drops or a neutral label appears.
 - Ring buffer drops oldest samples on overflow to keep latency bounded.
 - WiFi: SSID `robocar`, password `robocar123`, UDP port `4210`, `WiFi.setSleep(false)`.
 

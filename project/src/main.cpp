@@ -11,7 +11,7 @@
 static const char *AP_SSID = "robocar";
 static const char *AP_PASS = "robocar123";
 static const uint16_t UDP_PORT = 4210;
-static const float CONF_MOVE = 0.80f;
+static const float CONF_MOVE = 0.70f;
 static const float CONF_STOP = 0.60f;
 static const uint32_t WAKE_WINDOW_MS = 10000;
 static const uint32_t LURCH_MS = 180;
