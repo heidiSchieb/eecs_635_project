@@ -63,14 +63,6 @@ static void startLurch() {
   actionDeadlineMs = millis() + LURCH_MS;
 }
 
-static void startShake() {
-  static const char shakeCommands[] = {'L', 'R', 'L', 'R'};
-  timedAction = TimedAction::ShiverShake;
-  shakeStep = 0;
-  sendCommand(shakeCommands[shakeStep]);
-  actionDeadlineMs = millis() + SHAKE_STEP_MS;
-}
-
 static void updateMotion() {
   if (timedAction == TimedAction::None || !deadlineReached(actionDeadlineMs))
     return;
@@ -84,7 +76,7 @@ static void updateMotion() {
   static const char shakeCommands[] = {'L', 'R', 'L', 'R'};
   shakeStep++;
   if (shakeStep < sizeof(shakeCommands)) {
-    sendCommand(shakeCommands[shakeStep]);
+    sendCommand('T');
     actionDeadlineMs = millis() + SHAKE_STEP_MS;
   } else {
     sendCommand('S');
@@ -96,7 +88,7 @@ static void updateWakeWindow() {
   if (wakeArmed && deadlineReached(wakeDeadlineMs)) {
     wakeArmed = false;
     timedAction = TimedAction::None;
-    sendCommand('S');
+    sendCommand('A');
     Serial.println("Wake window expired; stopped and disarmed");
   }
 }
@@ -126,7 +118,7 @@ static void handlePrediction(const char *label, float confidence) {
     Serial.println("Ahoy: forward lurch; commands armed for 10 seconds");
   } else if (isStop) {
     timedAction = TimedAction::None;
-    sendCommand('S');
+    sendCommand('A');
     Serial.println("Anchors: stopped");
   } else if (!wakeArmed) {
     Serial.printf("%s ignored; say ahoy to arm commands\n", label);
@@ -143,7 +135,7 @@ static void handlePrediction(const char *label, float confidence) {
     sendCommand('F');
     Serial.println("Hoist: moving forward");
   } else if (strcmp(label, "shiver") == 0) {
-    startShake();
+    sendCommand('T');
     Serial.println("Shiver: shaking");
   }
 }

@@ -66,7 +66,30 @@ void handle(char c) {
             drive(false, TURN_SPEED, true, TURN_SPEED);
             motorDeadlineMs = millis() + MOTOR_TIMEOUT_MS;
             break;
-
+        case 'A':
+            drive(false, 50, true, 50);
+            delay(250);
+            drive(true, 50, false, 50);
+            delay(500);
+            drive(false, 50, true, 50);
+            delay(250);
+            stopMotors();
+            break;
+        case 'T':
+            drive(false, TURN_SPEED, true, TURN_SPEED);
+            delay(250);
+            drive(true, TURN_SPEED, false, TURN_SPEED);
+            delay(500);
+            drive(false, TURN_SPEED, true, TURN_SPEED);
+            delay(500);
+            drive(true, TURN_SPEED, false, TURN_SPEED);
+            delay(500);
+            drive(false, TURN_SPEED, true, TURN_SPEED);
+            delay(500);
+            drive(true, TURN_SPEED, false, TURN_SPEED);
+            delay(250);
+            stopMotors();
+            break;
         case 'S':
             stopMotors();
             break;
