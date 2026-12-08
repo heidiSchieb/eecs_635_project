@@ -15,6 +15,7 @@ static const float CONF_MOVE = 0.70f;
 static const float CONF_STOP = 0.60f;
 static const uint32_t WAKE_WINDOW_MS = 10000;
 static const uint32_t LURCH_MS = 180;
+static const uint32_t FORWARD_HEARTBEAT_MS = 200;
 
 // ---- Audio ring buffer ----
 #define RING_SIZE 16384
@@ -37,21 +38,22 @@ static WiFiUDP udp;
 
 enum class TimedAction {
   None,
-  AhoyLurch
+  AhoyLurch,
+  Forward
 };
 
 static TimedAction timedAction = TimedAction::None;
 static uint32_t actionDeadlineMs = 0;
 static bool wakeArmed = false;
 static uint32_t wakeDeadlineMs = 0;
-static bool predictionLatched = false;
+static const char *latchedLabel = nullptr;
 
 static bool deadlineReached(uint32_t deadline) {
   return static_cast<int32_t>(millis() - deadline) >= 0;
 }
 
 static void sendCommand(char command) {
-  Serial1.println(command);
+  Serial1.write(command);
 }
 
 static void startLurch() {
@@ -63,6 +65,12 @@ static void startLurch() {
 static void updateMotion() {
   if (timedAction == TimedAction::None || !deadlineReached(actionDeadlineMs))
     return;
+
+  if (timedAction == TimedAction::Forward) {
+    sendCommand('F');
+    actionDeadlineMs = millis() + FORWARD_HEARTBEAT_MS;
+    return;
+  }
 
   sendCommand('S');
   timedAction = TimedAction::None;
@@ -82,18 +90,19 @@ static void handlePrediction(const char *label, float confidence) {
                       strcmp(label, "unkown") == 0 ||
                       strcmp(label, "noise") == 0;
   if (neutral) {
-    predictionLatched = false;
+    latchedLabel = nullptr;
     return;
   }
+  Serial.printf("Prediction: %s (%.2f)\n", label, confidence);
 
   const bool isStop = strcmp(label, "anchors") == 0;
   if (confidence < (isStop ? CONF_STOP : CONF_MOVE)) {
-    predictionLatched = false;
+    latchedLabel = nullptr;
     return;
   }
-  if (predictionLatched)
+  if (latchedLabel != nullptr && strcmp(latchedLabel, label) == 0)
     return;
-  predictionLatched = true;
+  latchedLabel = label;
 
   if (strcmp(label, "ahoy") == 0) {
     wakeArmed = true;
@@ -108,17 +117,23 @@ static void handlePrediction(const char *label, float confidence) {
     Serial.printf("%s ignored; say ahoy to arm commands\n", label);
   } else if (strcmp(label, "starboard") == 0) {
     timedAction = TimedAction::None;
+    wakeDeadlineMs = millis() + WAKE_WINDOW_MS;
     sendCommand('R');
     Serial.println("Starboard: turning right");
   } else if (strcmp(label, "port") == 0) {
     timedAction = TimedAction::None;
+    wakeDeadlineMs = millis() + WAKE_WINDOW_MS;
     sendCommand('L');
     Serial.println("Port: turning left");
   } else if (strcmp(label, "hoist") == 0) {
-    timedAction = TimedAction::None;
+    timedAction = TimedAction::Forward;
     sendCommand('F');
+    actionDeadlineMs = millis() + FORWARD_HEARTBEAT_MS;
+    wakeDeadlineMs = millis() + WAKE_WINDOW_MS;
     Serial.println("Hoist: moving forward");
   } else if (strcmp(label, "shiver") == 0) {
+    timedAction = TimedAction::None;
+    wakeDeadlineMs = millis() + WAKE_WINDOW_MS;
     sendCommand('T');
     Serial.println("Shiver: shaking");
   }
@@ -126,6 +141,7 @@ static void handlePrediction(const char *label, float confidence) {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);
   delay(1000);
   // XIAO: D6 = TX, D7 = RX. Only TX is wired (one-way link to the UNO).
   Serial1.begin(9600, SERIAL_8N1, D7, D6);
@@ -162,6 +178,8 @@ void loop() {
       ringPush(s);
     }
   }
+  if (ringCount() > 2 * EI_CLASSIFIER_SLICE_SIZE)
+    tail = (head + RING_SIZE - EI_CLASSIFIER_SLICE_SIZE) % RING_SIZE;
 
   // 2) Run the classifier whenever a full slice is available
   while (ringCount() >= EI_CLASSIFIER_SLICE_SIZE) {
@@ -188,7 +206,6 @@ void loop() {
 
     const char *label = result.classification[best].label;
     float conf = result.classification[best].value;
-    Serial.printf("Prediction: %s (%.2f)\n", label, conf);
     handlePrediction(label, conf);
   }
 }

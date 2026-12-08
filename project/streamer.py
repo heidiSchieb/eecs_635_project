@@ -43,7 +43,8 @@ def callback(indata, frames, t, status):
 
 
 with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16",
-                    blocksize=BLOCK, device=args.device, callback=callback):
+                    blocksize=BLOCK, device=args.device, latency="low",
+                    callback=callback):
     print(f"Streaming to {dest}. Ctrl+C to stop.")
     print("Tip: speaking normally should peak around 8000-20000.")
     while True:

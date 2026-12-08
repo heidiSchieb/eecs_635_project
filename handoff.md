@@ -25,7 +25,7 @@ A 3-person student hardware project: a tiny ML keyword-spotting model turns spok
 | ESP32 runs as a **WiFi SoftAP** (`robocar`, `192.168.4.1`) | Avoids campus WiFi client isolation. A phone hotspot also works as an alternative. |
 | **UDP** transport | Dropped packets cost only milliseconds of audio. |
 | **One-way UART** ESP32 TX -> UNO RX (SoftwareSerial) | UNO never needs to send anything back, so no level shifter is required. (UNO treats 3.3 V as HIGH.) |
-| Fixed-duration moves + UNO-side timeout | Failsafe: the car stops itself even if the link or ESP32 dies. |
+| Turn bursts, forward heartbeat + UNO-side timeout | Failsafe: the car stops itself even if the link or ESP32 dies. |
 
 Rejected/alternatives considered: Laptop-only recognition over the car's Bluetooth (violates the on-ESP32 requirement); ESP-SR with INMP441 I2S mic (viable if the laptop-mic approach is dropped); streaming audio over BLE (bandwidth).
 
@@ -43,8 +43,8 @@ Laptop mic -> Python (sounddevice) -> UDP/WiFi, 16 kHz int16 mono, 256-sample pa
 
 The model classifies rolling 1-second audio windows. `ahoy` makes a short forward
 lurch and arms commands for 10 seconds. While armed, `starboard` turns right,
-`port` turns left, `shiver` performs a short left-right shake, `hoist` moves
-forward, and `anchors` stops the car. `noise` and `unknown` do nothing; the
+`port` turns left, `shiver` performs a short left-right shake, `hoist` drives
+forward until another command, `anchors`, or the wake window ends, and `anchors` stops the car. Each accepted command restarts the 10 s wake window. `noise` and `unknown` do nothing; the
 wake-window timeout stops and disarms the car.
 
 ## 4. Repository contents
@@ -61,7 +61,7 @@ wake-window timeout stops and disarms the car.
 | `requirements.txt` | Shared Python dependencies and PlatformIO; create a `.venv` before installing. |
 
 ### Command protocol
-`F` drives forward, `B` backward, `L` left, and `R` right; each direct move has a 1-second failsafe. `S` stops immediately, and legacy command `A` is also treated as stop. `T` runs the shiver sequence non-blockingly so the UNO continues reading commands and can stop immediately.
+`F` drives forward, `B` backward, `L` left, and `R` right. `F` is resent by the ESP32 as a 200 ms heartbeat while driving forward, and the UNO stops if no `F` arrives within 0.5 s; `L`, `R`, and `B` run 1-second bursts. `S` stops immediately, and legacy command `A` is also treated as stop. `T` runs the shiver sequence non-blockingly so the UNO continues reading commands and can stop immediately.
 
 ### ESP32 behavior details
 - The current model labels are `ahoy, anchors, hoist, noise, port, shiver, starboard, unknown`.
@@ -129,7 +129,7 @@ These came from memory, not from running code or reading the user's actual files
 - **Unreliable predictions:** retrain with more samples/voices or adjust microphone gain. Short, distinct words work best.
 - **Brownouts / resets:** keep the ESP32 on its own power bank.
 - **Upload conflicts:** if the UNO ever uses pins 0/1 for the ESP32 link, uploads will fail while it's connected. The current SoftwareSerial design avoids this.
-- **Safety:** always bench-test with wheels lifted; the UNO failsafe stops each move after a fixed time.
+- **Safety:** always bench-test with wheels lifted; the UNO failsafe stops the car if commands stop arriving.
 
 The scripts under `training/` use paths anchored to their own directory. The
 TensorFlow trainer is a separate experiment and is not the Edge Impulse model

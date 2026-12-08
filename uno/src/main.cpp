@@ -20,11 +20,13 @@ SoftwareSerial esp(RX_PIN, TX_PIN);
 const uint8_t SPEED = 120;
 const uint8_t TURN_SPEED = 110;
 const uint32_t MOTOR_TIMEOUT_MS = 1000;
+const uint32_t FORWARD_TIMEOUT_MS = 500;
 
 // Motor directions
 const uint8_t FWD_A = HIGH;
 const uint8_t FWD_B = HIGH;
 static uint32_t motorDeadlineMs = 0;
+static char lastCommand = 0;
 static const bool SHIVER_A_FWD[] = {false, true, false, true, false, true};
 static const bool SHIVER_B_FWD[] = {true, false, true, false, true, false};
 static const uint16_t SHIVER_STEP_MS[] = {250, 500, 500, 500, 500, 250};
@@ -50,6 +52,7 @@ void stopMotors() {
     motorDeadlineMs = 0;
     actionDeadlineMs = 0;
     shiverActive = false;
+    lastCommand = 0;
 }
 
 void startShiver() {
@@ -91,7 +94,7 @@ void handle(char c) {
         case 'F':
             shiverActive = false;
             drive(true, SPEED, true, SPEED);
-            motorDeadlineMs = millis() + MOTOR_TIMEOUT_MS;
+            motorDeadlineMs = millis() + FORWARD_TIMEOUT_MS;
             break;
 
         case 'B':
@@ -111,22 +114,25 @@ void handle(char c) {
             drive(false, TURN_SPEED, true, TURN_SPEED);
             motorDeadlineMs = millis() + MOTOR_TIMEOUT_MS;
             break;
-
         case 'A':
-        case 'S':
             stopMotors();
             break;
-
         case 'T':
             startShiver();
+            break;
+        case 'S':
+            stopMotors();
             break;
 
         default:
             return;
     }
 
-    Serial.print("Command received: ");
-    Serial.println(c);
+    if (c != lastCommand) {
+        Serial.print("Command received: ");
+        Serial.println(c);
+    }
+    lastCommand = c;
 }
 
 void setup() {

@@ -7,8 +7,9 @@ The Edge Impulse Arduino library and trained model are included under
 in 1-second windows and classifies `ahoy`, `anchors`, `hoist`, `noise`, `port`,
 `shiver`, `starboard`, and `unknown`. Say `ahoy` to make a short forward lurch
 and arm voice commands for 10 seconds. While armed, `starboard` turns right,
-`port` turns left, `shiver` performs a short left-right shake, `hoist` moves
-forward, and `anchors` stops the car. `anchors` also stops the car outside the
+`port` turns left, `shiver` performs a short left-right shake, `hoist` drives
+forward until another command, `anchors`, or the wake window ends. Each accepted
+command restarts the 10 s wake window. `anchors` stops the car, also outside the
 wake window. `noise` and `unknown` do nothing; the car stops and disarms when
 the wake window expires.
 
