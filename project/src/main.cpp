@@ -111,8 +111,9 @@ static void handlePrediction(const char *label, float confidence) {
     Serial.println("Ahoy: forward lurch; commands armed for 10 seconds");
   } else if (isStop) {
     timedAction = TimedAction::None;
+    wakeArmed = false;
     sendCommand('S');
-    Serial.println("Anchors: stopped");
+    Serial.println("Anchors: stopped and disarmed");
   } else if (!wakeArmed) {
     Serial.printf("%s ignored; say ahoy to arm commands\n", label);
   } else if (strcmp(label, "starboard") == 0) {

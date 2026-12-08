@@ -78,7 +78,7 @@ Only start this after every Part 2 test passes.
 
 1. **Power everything off.**
 2. Connect:
-   - XIAO **D6 (TX)** to UNO **A3** (RX)
+   - XIAO **D6 (TX)** to UNO **D12** (RX)
    - XIAO **GND** to UNO **GND**
 3. Leave XIAO D7 (RX) disconnected.
 4. Do **not** connect the boards' 5 V pins.
@@ -123,7 +123,7 @@ Power-cycle or reset the XIAO to repeat this sequence. Keep the wheels lifted th
 - [ ] Sketch uploaded; `cmd` messages appear in the monitor
 - [ ] `F`, `B`, `L`, `R`, `S` all behave as expected (wheels lifted)
 - [ ] Observations recorded for any wheel or direction problems
-- [ ] ESP32 wired (D6 to A3, GND to GND) with power off
+- [ ] ESP32 wired (D6 to D12, GND to GND) with power off
 - [ ] Temporary sender sketch drives the car over the UART link
 - [ ] Edge Impulse library added and model flashed
 - [ ] Voice actions match the firmware mapping (wheels lifted)

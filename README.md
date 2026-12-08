@@ -9,7 +9,7 @@ in 1-second windows and classifies `ahoy`, `anchors`, `hoist`, `noise`, `port`,
 and arm voice commands for 10 seconds. While armed, `starboard` turns right,
 `port` turns left, `shiver` performs a short left-right shake, `hoist` drives
 forward until another command, `anchors`, or the wake window ends. Each accepted
-command restarts the 10 s wake window. `anchors` stops the car, also outside the
+command restarts the 10 s wake window. `anchors` stops the car and disarms commands until the next `ahoy`, also outside the
 wake window. `noise` and `unknown` do nothing; the car stops and disarms when
 the wake window expires.
 
@@ -73,7 +73,7 @@ for audio augmentation, and PlatformIO for the ESP32 project.
 
    Use `--list` to inspect devices or `--device N --gain 2.0` to choose and tune
    the microphone. The stream targets `192.168.4.1:4210`.
-5. **UART and end-to-end:** connect XIAO D6 (TX) to UNO A3 and share GND. Test
+5. **UART and end-to-end:** connect XIAO D6 (TX) to UNO D12 and share GND. Test
    the wake word and each mapped action with the wheels lifted before driving
    on the floor.
 
@@ -107,10 +107,10 @@ The optional TensorFlow trainer expects the Speech Commands v0.02 dataset at
 
 ## Wiring and tuning
 
-- XIAO D6 (TX) -> UNO A3 (RX); XIAO GND -> UNO GND.
+- XIAO D6 (TX) -> UNO D12 (RX); XIAO GND -> UNO GND.
 - Initially power the XIAO separately from a USB power bank.
 - Tune mic gain with the streamer's level meter.
 - Test the voice actions with the wheels lifted; `ahoy` arms commands for 10
-  seconds and `anchors` stops the car.
+  seconds and `anchors` stops the car and disarms commands until the next `ahoy`.
 - Tune speed and fixed move durations in `project/uno_motor/uno_motor.ino`.
 - Confirm actual shield pins and motor directions on hardware before floor testing.

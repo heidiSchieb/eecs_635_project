@@ -11,7 +11,7 @@ const uint8_t BIN1 = 8;
 const uint8_t STBY = 3;
 
 // ESP32 serial connection
-const uint8_t RX_PIN = A3;
+const uint8_t RX_PIN = 12;
 const uint8_t TX_PIN = 13;
 
 SoftwareSerial esp(RX_PIN, TX_PIN);

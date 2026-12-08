@@ -44,7 +44,7 @@ Laptop mic -> Python (sounddevice) -> UDP/WiFi, 16 kHz int16 mono, 256-sample pa
 The model classifies rolling 1-second audio windows. `ahoy` makes a short forward
 lurch and arms commands for 10 seconds. While armed, `starboard` turns right,
 `port` turns left, `shiver` performs a short left-right shake, `hoist` drives
-forward until another command, `anchors`, or the wake window ends, and `anchors` stops the car. Each accepted command restarts the 10 s wake window. `noise` and `unknown` do nothing; the
+forward until another command, `anchors`, or the wake window ends, and `anchors` stops the car and disarms commands until the next `ahoy`. Each accepted command restarts the 10 s wake window. `noise` and `unknown` do nothing; the
 wake-window timeout stops and disarms the car.
 
 ## 4. Repository contents
@@ -72,7 +72,7 @@ wake-window timeout stops and disarms the car.
 ## 5. Wiring
 
 Only three wires between boards:
-- XIAO **D6 (TX, GPIO43)** -> UNO **A3** (SoftwareSerial RX)
+- XIAO **D6 (TX, GPIO43)** -> UNO **D12** (SoftwareSerial RX)
 - XIAO **GND** -> UNO **GND**
 - (XIAO D7/RX is configured in code but intentionally not wired)
 
@@ -106,7 +106,7 @@ UNO notes: pins 0/1 are shared with USB and the Elegoo Bluetooth module, which i
 These came from memory, not from running code or reading the user's actual files:
 
 1. **TB6612 pins on the Elegoo V4 shield:** `PWMA=5, PWMB=6, AIN1=7, BIN1=8, STBY=3` (A = right motor, B = left). Verify against the pin definitions in Elegoo's official example code that ships with the kit. If a motor runs backwards, flip `FWD_A` / `FWD_B`.
-2. **`A3` free for SoftwareSerial RX** on the user's shield. The UNO firmware now uses `A3` for this purpose.
+2. **`D12` for SoftwareSerial RX:** confirmed working on the car. `A3` did not receive commands.
 3. **XIAO ESP32-S3 pin macros `D6`/`D7`** map to TX/RX GPIO43/44 in the Arduino-ESP32 board variant. This is confirmed by the successful PlatformIO build.
 4. The current Arduino export provides the Edge Impulse classifier API used by `project/src/main.cpp`; the ESP32-S3 PlatformIO build passes.
 5. **Elegoo's onboard Bluetooth module type** (BLE vs classic) was never confirmed. It is not used in the current design.
